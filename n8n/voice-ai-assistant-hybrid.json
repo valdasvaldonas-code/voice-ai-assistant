@@ -1,0 +1,132 @@
+{
+  "name": "Voice AI Assistant - Hybrid (n8n + FastAPI)",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "voice-query-proxy",
+        "options": {}
+      },
+      "id": "webhook-trigger",
+      "name": "Webhook Input",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [250, 300],
+      "webhookId": "voice-ai-proxy"
+    },
+    {
+      "parameters": {
+        "url": "http://localhost:8000/api/voice-query",
+        "authentication": "none",
+        "requestMethod": "POST",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": []
+        },
+        "options": {
+          "redirect": {
+            "redirect": {}
+          }
+        },
+        "sendBinaryData": true,
+        "binaryPropertyName": "audio"
+      },
+      "id": "call-fastapi",
+      "name": "Call FastAPI Backend",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [450, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Log the response for debugging\nconst response = $input.item.json;\n\nconsole.log('FastAPI Response:', response);\n\n// You can add additional processing here:\n// - Save to database\n// - Send notifications\n// - Trigger other workflows\n// - Analytics tracking\n\nreturn {\n  json: response\n};"
+      },
+      "id": "process-response",
+      "name": "Process Response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [650, 300]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": {}
+      },
+      "id": "webhook-response",
+      "name": "Return to Client",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [850, 300]
+    },
+    {
+      "parameters": {
+        "authentication": "serviceAccount",
+        "operation": "append",
+        "sheetId": "={{ $env.GOOGLE_SHEET_ID }}",
+        "range": "Analytics!A:E",
+        "options": {},
+        "dataMode": "autoMapInputData"
+      },
+      "id": "log-analytics",
+      "name": "Log to Google Sheets (Analytics)",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 3,
+      "position": [650, 450],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "2",
+          "name": "Google Sheets"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Webhook Input": {
+      "main": [
+        [
+          {
+            "node": "Call FastAPI Backend",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Call FastAPI Backend": {
+      "main": [
+        [
+          {
+            "node": "Process Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Process Response": {
+      "main": [
+        [
+          {
+            "node": "Return to Client",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Log to Google Sheets (Analytics)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": null,
+  "tags": [],
+  "triggerCount": 1,
+  "updatedAt": "2025-12-03T18:00:00.000Z",
+  "versionId": "1"
+}

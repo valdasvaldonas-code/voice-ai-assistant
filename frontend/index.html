@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Voice AI Assistant</title>
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>🎤 Voice AI Assistant</h1>
+            <p class="subtitle">Speak, remember, and get intelligent responses</p>
+        </header>
+
+        <main>
+            <!-- Recording Controls -->
+            <section class="recording-section">
+                <button id="recordBtn" class="record-btn">
+                    <span class="btn-icon">🎙️</span>
+                    <span class="btn-text">Start Recording</span>
+                </button>
+                <div id="recordingStatus" class="status hidden">
+                    <span class="pulse"></span>
+                    Recording...
+                </div>
+            </section>
+
+            <!-- Conversation Display -->
+            <section class="conversation-section">
+                <div class="conversation-card">
+                    <h2>💬 Conversation</h2>
+                    <div id="conversationArea" class="conversation-area">
+                        <p class="placeholder">Click "Start Recording" to begin...</p>
+                    </div>
+                    <button id="clearConversation" class="clear-btn">Clear Conversation</button>
+                </div>
+            </section>
+
+            <!-- Memories Display -->
+            <section class="memories-section">
+                <div class="memories-card">
+                    <h2>🧠 Memories</h2>
+                    <div id="memoriesArea" class="memories-area">
+                        <p class="placeholder">No memories yet. Say "remember that..." to save something!</p>
+                    </div>
+                    <button id="refreshMemories" class="refresh-btn">Refresh Memories</button>
+                </div>
+            </section>
+        </main>
+
+        <!-- Loading Overlay -->
+        <div id="loadingOverlay" class="loading-overlay hidden">
+            <div class="spinner"></div>
+            <p>Processing your request...</p>
+        </div>
+    </div>
+
+    <script src="app.js"></script>
+</body>
+</html>

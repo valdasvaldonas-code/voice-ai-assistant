@@ -1,0 +1,17 @@
+# FastAPI Backend Dependencies
+fastapi
+uvicorn[standard]
+python-multipart
+pydantic
+
+# OpenAI (STT, TTS, LLM)
+openai
+
+# Google Gemini (Alternative LLM)
+google-generativeai
+
+# Web Search (optional)
+requests
+
+# Additional utilities
+python-dotenv

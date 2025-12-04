@@ -1,0 +1,330 @@
+{
+  "name": "Voice AI Assistant - Full Native",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "voice-query",
+        "options": {}
+      },
+      "id": "webhook-trigger",
+      "name": "Webhook - Voice Input",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [250, 300],
+      "webhookId": "voice-ai-assistant"
+    },
+    {
+      "parameters": {
+        "operation": "audio",
+        "model": "whisper-1",
+        "binaryPropertyName": "data",
+        "options": {
+          "language": "en"
+        }
+      },
+      "id": "openai-stt",
+      "name": "OpenAI Whisper (STT)",
+      "type": "n8n-nodes-base.openAi",
+      "typeVersion": 1,
+      "position": [450, 300],
+      "credentials": {
+        "openAiApi": {
+          "id": "1",
+          "name": "OpenAI API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Extract transcribed text\nconst userText = $input.item.json.text;\n\n// Check for memory commands\nconst memoryTriggers = ['remember that', 'atsimink kad', 'remember this', 'atsimink'];\nlet shouldRemember = false;\nlet memoryContent = '';\n\nfor (const trigger of memoryTriggers) {\n  if (userText.toLowerCase().includes(trigger)) {\n    shouldRemember = true;\n    // Extract content after trigger\n    const index = userText.toLowerCase().indexOf(trigger);\n    memoryContent = userText.substring(index + trigger.length).trim();\n    // Clean up punctuation\n    memoryContent = memoryContent.replace(/^[,:;\\-\\s]+/, '').trim();\n    break;\n  }\n}\n\nreturn {\n  json: {\n    userText: userText,\n    shouldRemember: shouldRemember,\n    memoryContent: memoryContent,\n    timestamp: new Date().toISOString()\n  }\n};"
+      },
+      "id": "check-memory",
+      "name": "Check Memory Command",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [650, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{ $json.shouldRemember }}",
+              "value2": true
+            }
+          ]
+        }
+      },
+      "id": "if-should-remember",
+      "name": "Should Remember?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [850, 300]
+    },
+    {
+      "parameters": {
+        "authentication": "serviceAccount",
+        "operation": "append",
+        "sheetId": "={{ $env.GOOGLE_SHEET_ID }}",
+        "range": "Memories!A:C",
+        "options": {
+          "valueInputMode": "USER_ENTERED"
+        },
+        "dataMode": "autoMapInputData"
+      },
+      "id": "save-memory",
+      "name": "Save to Google Sheets",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 3,
+      "position": [1050, 200],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "2",
+          "name": "Google Sheets"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "authentication": "serviceAccount",
+        "operation": "read",
+        "sheetId": "={{ $env.GOOGLE_SHEET_ID }}",
+        "range": "Memories!A:C",
+        "options": {}
+      },
+      "id": "load-memories",
+      "name": "Load All Memories",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 3,
+      "position": [1050, 400],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "2",
+          "name": "Google Sheets"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Merge path - combine user text with memories\nconst userText = $('Check Memory Command').item.json.userText;\nconst memoriesData = $input.all();\n\n// Build memories context\nlet memoriesText = '';\nif (memoriesData.length > 0) {\n  memoriesText = '\\n\\nUSER MEMORIES:\\n';\n  memoriesData.forEach((item, index) => {\n    if (item.json.content) {\n      memoriesText += `${index + 1}. ${item.json.content}\\n`;\n    }\n  });\n}\n\n// Build system prompt\nconst systemPrompt = `You are a helpful AI assistant with memory capabilities.\n\nIMPORTANT:\n- You have access to the user's memories (things they've asked you to remember)\n- Always reference these memories when relevant\n- Be conversational and natural\n${memoriesText}`;\n\nreturn {\n  json: {\n    userText: userText,\n    systemPrompt: systemPrompt,\n    memoriesCount: memoriesData.length\n  }\n};"
+      },
+      "id": "merge-context",
+      "name": "Merge Context",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1250, 300]
+    },
+    {
+      "parameters": {
+        "resource": "chat",
+        "operation": "message",
+        "model": "gpt-4o-mini",
+        "messages": {
+          "messageValues": [
+            {
+              "role": "system",
+              "content": "={{ $json.systemPrompt }}"
+            },
+            {
+              "role": "user",
+              "content": "={{ $json.userText }}"
+            }
+          ]
+        },
+        "options": {
+          "temperature": 0.7,
+          "maxTokens": 500
+        }
+      },
+      "id": "openai-llm",
+      "name": "OpenAI GPT (LLM)",
+      "type": "n8n-nodes-base.openAi",
+      "typeVersion": 1,
+      "position": [1450, 300],
+      "credentials": {
+        "openAiApi": {
+          "id": "1",
+          "name": "OpenAI API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "audio",
+        "model": "tts-1",
+        "text": "={{ $json.message.content }}",
+        "options": {
+          "voice": "alloy"
+        }
+      },
+      "id": "openai-tts",
+      "name": "OpenAI TTS",
+      "type": "n8n-nodes-base.openAi",
+      "typeVersion": 1,
+      "position": [1650, 300],
+      "credentials": {
+        "openAiApi": {
+          "id": "1",
+          "name": "OpenAI API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Extract AI response text\nconst aiText = $('OpenAI GPT (LLM)').item.json.message.content;\nconst userText = $('Merge Context').item.json.userText;\n\n// Generate unique filename\nconst audioFilename = `response_${Date.now()}.mp3`;\n\n// Note: Audio data is in binary format from TTS node\n// In production, you would save this to cloud storage (S3, etc.)\n// and return the URL\n\nreturn {\n  json: {\n    user_text: userText,\n    ai_text: aiText,\n    audio_url: `/static/${audioFilename}`,\n    timestamp: new Date().toISOString()\n  },\n  binary: {\n    audio: $input.item.binary.data\n  }\n};"
+      },
+      "id": "format-response",
+      "name": "Format Response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1850, 300]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "webhook-response",
+      "name": "Return Response",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [2050, 300]
+    }
+  ],
+  "connections": {
+    "Webhook - Voice Input": {
+      "main": [
+        [
+          {
+            "node": "OpenAI Whisper (STT)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Whisper (STT)": {
+      "main": [
+        [
+          {
+            "node": "Check Memory Command",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Memory Command": {
+      "main": [
+        [
+          {
+            "node": "Should Remember?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Should Remember?": {
+      "main": [
+        [
+          {
+            "node": "Save to Google Sheets",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Load All Memories",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Load All Memories",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save to Google Sheets": {
+      "main": [
+        [
+          {
+            "node": "Load All Memories",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load All Memories": {
+      "main": [
+        [
+          {
+            "node": "Merge Context",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge Context": {
+      "main": [
+        [
+          {
+            "node": "OpenAI GPT (LLM)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI GPT (LLM)": {
+      "main": [
+        [
+          {
+            "node": "OpenAI TTS",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI TTS": {
+      "main": [
+        [
+          {
+            "node": "Format Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Response": {
+      "main": [
+        [
+          {
+            "node": "Return Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": null,
+  "tags": [],
+  "triggerCount": 1,
+  "updatedAt": "2025-12-03T18:00:00.000Z",
+  "versionId": "1"
+}

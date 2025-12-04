@@ -1,0 +1,241 @@
+{
+  "name": "Voice AI Assistant - with Google Gemini",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "voice-query-gemini",
+        "options": {}
+      },
+      "id": "webhook-trigger",
+      "name": "Webhook - Voice Input",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [250, 300],
+      "webhookId": "voice-ai-gemini"
+    },
+    {
+      "parameters": {
+        "operation": "audio",
+        "model": "whisper-1",
+        "binaryPropertyName": "data",
+        "options": {
+          "language": "en"
+        }
+      },
+      "id": "openai-stt",
+      "name": "OpenAI Whisper (STT)",
+      "type": "n8n-nodes-base.openAi",
+      "typeVersion": 1,
+      "position": [450, 300],
+      "credentials": {
+        "openAiApi": {
+          "id": "1",
+          "name": "OpenAI API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const userText = $input.item.json.text;\nconst memoryTriggers = ['remember that', 'atsimink kad'];\nlet shouldRemember = false;\nlet memoryContent = '';\n\nfor (const trigger of memoryTriggers) {\n  if (userText.toLowerCase().includes(trigger)) {\n    shouldRemember = true;\n    const index = userText.toLowerCase().indexOf(trigger);\n    memoryContent = userText.substring(index + trigger.length).trim();\n    break;\n  }\n}\n\nreturn {\n  json: {\n    userText: userText,\n    shouldRemember: shouldRemember,\n    memoryContent: memoryContent\n  }\n};"
+      },
+      "id": "check-memory",
+      "name": "Check Memory",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [650, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{ $json.shouldRemember }}",
+              "value2": true
+            }
+          ]
+        }
+      },
+      "id": "if-remember",
+      "name": "Should Remember?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [850, 300]
+    },
+    {
+      "parameters": {
+        "authentication": "serviceAccount",
+        "operation": "append",
+        "sheetId": "={{ $env.GOOGLE_SHEET_ID }}",
+        "range": "Memories!A:C"
+      },
+      "id": "save-memory",
+      "name": "Save Memory",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 3,
+      "position": [1050, 200],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "2",
+          "name": "Google Sheets"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "authentication": "serviceAccount",
+        "operation": "read",
+        "sheetId": "={{ $env.GOOGLE_SHEET_ID }}",
+        "range": "Memories!A:C"
+      },
+      "id": "load-memories",
+      "name": "Load Memories",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 3,
+      "position": [1050, 400],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "2",
+          "name": "Google Sheets"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const userText = $('Check Memory').item.json.userText;\nconst memories = $input.all();\n\nlet memoriesText = '';\nif (memories.length > 0) {\n  memoriesText = '\\n\\nUser Memories:\\n';\n  memories.forEach((m, i) => {\n    if (m.json.content) {\n      memoriesText += `${i+1}. ${m.json.content}\\n`;\n    }\n  });\n}\n\nconst prompt = `You are a helpful assistant with memory.${memoriesText}\\n\\nUser: ${userText}\\nAssistant:`;\n\nreturn { json: { prompt: prompt, userText: userText } };"
+      },
+      "id": "build-prompt",
+      "name": "Build Prompt",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1250, 300]
+    },
+    {
+      "parameters": {
+        "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-pro:generateContent",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleApi",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "key",
+              "value": "={{ $env.GEMINI_API_KEY }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "contents",
+              "value": "={{ [{\"parts\":[{\"text\":$json.prompt}]}] }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "gemini-llm",
+      "name": "Google Gemini (LLM)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [1450, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Extract Gemini response\nconst response = $input.item.json;\nconst aiText = response.candidates[0].content.parts[0].text;\n\nreturn {\n  json: {\n    aiText: aiText\n  }\n};"
+      },
+      "id": "extract-response",
+      "name": "Extract Response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1650, 300]
+    },
+    {
+      "parameters": {
+        "operation": "audio",
+        "model": "tts-1",
+        "text": "={{ $json.aiText }}",
+        "options": {
+          "voice": "alloy"
+        }
+      },
+      "id": "openai-tts",
+      "name": "OpenAI TTS",
+      "type": "n8n-nodes-base.openAi",
+      "typeVersion": 1,
+      "position": [1850, 300],
+      "credentials": {
+        "openAiApi": {
+          "id": "1",
+          "name": "OpenAI API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const userText = $('Build Prompt').item.json.userText;\nconst aiText = $('Extract Response').item.json.aiText;\n\nreturn {\n  json: {\n    user_text: userText,\n    ai_text: aiText,\n    audio_url: `/static/response_${Date.now()}.mp3`\n  },\n  binary: {\n    audio: $input.item.binary.data\n  }\n};"
+      },
+      "id": "format-final",
+      "name": "Format Response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [2050, 300]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}"
+      },
+      "id": "webhook-response",
+      "name": "Return Response",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [2250, 300]
+    }
+  ],
+  "connections": {
+    "Webhook - Voice Input": {
+      "main": [[{"node": "OpenAI Whisper (STT)", "type": "main", "index": 0}]]
+    },
+    "OpenAI Whisper (STT)": {
+      "main": [[{"node": "Check Memory", "type": "main", "index": 0}]]
+    },
+    "Check Memory": {
+      "main": [[{"node": "Should Remember?", "type": "main", "index": 0}]]
+    },
+    "Should Remember?": {
+      "main": [
+        [
+          {"node": "Save Memory", "type": "main", "index": 0},
+          {"node": "Load Memories", "type": "main", "index": 0}
+        ],
+        [{"node": "Load Memories", "type": "main", "index": 0}]
+      ]
+    },
+    "Save Memory": {
+      "main": [[{"node": "Load Memories", "type": "main", "index": 0}]]
+    },
+    "Load Memories": {
+      "main": [[{"node": "Build Prompt", "type": "main", "index": 0}]]
+    },
+    "Build Prompt": {
+      "main": [[{"node": "Google Gemini (LLM)", "type": "main", "index": 0}]]
+    },
+    "Google Gemini (LLM)": {
+      "main": [[{"node": "Extract Response", "type": "main", "index": 0}]]
+    },
+    "Extract Response": {
+      "main": [[{"node": "OpenAI TTS", "type": "main", "index": 0}]]
+    },
+    "OpenAI TTS": {
+      "main": [[{"node": "Format Response", "type": "main", "index": 0}]]
+    },
+    "Format Response": {
+      "main": [[{"node": "Return Response", "type": "main", "index": 0}]]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}
